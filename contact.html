@@ -162,6 +162,11 @@
                             <textarea id="user-message" class="form-textarea" placeholder="Tell me about your project, timeline, and goals..." required></textarea>
                         </div>
 
+                        <div class="form-group hp-field" style="display:none" aria-hidden="true">
+                            <label for="user-website">Website</label>
+                            <input type="text" id="user-website" class="form-input" tabindex="-1" autocomplete="off">
+                        </div>
+
                         <button type="submit" class="form-submit-btn" id="submit-btn">
                             Send Message <i class="fa-solid fa-paper-plane"></i>
                         </button>
@@ -297,32 +302,67 @@
         }
 
         // Contact Form Handling
+        // Google Apps Script web app that appends submissions to a Google Sheet.
+        const GOOGLE_SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbylSbsGtc98Qly1rQ657rNvNQU0ekAc1HX_r9xfuJ2eWHM7yP8qdsbH9YxiiWvYFQ4Bsw/exec';
+
         const contactForm = document.getElementById('contact-form');
         const formAlert = document.getElementById('form-alert');
         const alertText = document.getElementById('alert-text');
         const submitBtn = document.getElementById('submit-btn');
 
+        const showAlert = (type, message) => {
+            formAlert.className = `form-alert ${type}`;
+            const icon = formAlert.querySelector('i');
+            if (icon) {
+                icon.className = type === 'success'
+                    ? 'fa-solid fa-circle-check'
+                    : 'fa-solid fa-circle-exclamation';
+            }
+            alertText.textContent = message;
+            formAlert.style.display = 'flex';
+            setTimeout(() => { formAlert.style.display = 'none'; }, 6000);
+        };
+
         if (contactForm && formAlert) {
-            contactForm.addEventListener('submit', (e) => {
+            contactForm.addEventListener('submit', async (e) => {
                 e.preventDefault();
-                const name = document.getElementById('user-name').value.trim();
-                
-                // Show loading state
+
+                if (!GOOGLE_SCRIPT_URL || GOOGLE_SCRIPT_URL.startsWith('PASTE_')) {
+                    showAlert('error', 'The contact form is not connected yet. Set GOOGLE_SCRIPT_URL in contact.html.');
+                    return;
+                }
+
+                const payload = {
+                    name: document.getElementById('user-name').value.trim(),
+                    email: document.getElementById('user-email').value.trim(),
+                    subject: document.getElementById('user-subject').value.trim(),
+                    service: document.getElementById('user-service').value,
+                    message: document.getElementById('user-message').value.trim(),
+                    website: (document.getElementById('user-website') || {}).value || '',
+                    page: location.href,
+                    submittedAt: new Date().toISOString()
+                };
+
                 submitBtn.disabled = true;
+                const originalBtn = submitBtn.innerHTML;
                 submitBtn.innerHTML = 'Sending... <i class="fa-solid fa-spinner fa-spin"></i>';
 
-                setTimeout(() => {
+                try {
+                    await fetch(GOOGLE_SCRIPT_URL, {
+                        method: 'POST',
+                        mode: 'no-cors',
+                        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+                        body: JSON.stringify(payload)
+                    });
                     submitBtn.disabled = false;
-                    submitBtn.innerHTML = 'Send Message <i class="fa-solid fa-paper-plane"></i>';
-                    formAlert.className = 'form-alert success';
-                    alertText.textContent = `Thank you, ${name}! Your message has been sent successfully. I'll get back to you shortly.`;
-                    formAlert.style.display = 'flex';
+                    submitBtn.innerHTML = originalBtn;
+                    showAlert('success', `Thank you, ${payload.name}! Your message has been sent successfully. I'll get back to you shortly.`);
                     contactForm.reset();
-
-                    setTimeout(() => {
-                        formAlert.style.display = 'none';
-                    }, 6000);
-                }, 800);
+                } catch (err) {
+                    submitBtn.disabled = false;
+                    submitBtn.innerHTML = originalBtn;
+                    showAlert('error', 'Something went wrong while sending your message. Please try again or email me directly.');
+                }
             });
         }
     </script>
