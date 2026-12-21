@@ -2,15 +2,13 @@
  * Portfolio contact form -> Google Sheet
  * ---------------------------------------------------------------
  * SETUP
- * 1. Open https://docs.google.com/spreadsheets and create a blank spreadsheet
- *    (or let this script create one on first submit).
+ * 1. Open your Google Sheet (the one you want responses in).
  * 2. Extensions > Apps Script. Delete the default code and paste this file.
- * 3. Deploy > New deployment > Web app.
- *      - Execute as: Me
- *      - Who has access: Anyone
- * 4. Authorize the app when prompted.
- * 5. Copy the Web app URL (https://script.google.com/macros/s/.../exec)
- *    and paste it into contact.html as GOOGLE_SCRIPT_URL.
+ * 3. Save, then Deploy > Manage deployments > edit the existing Web app
+ *    and set it to the latest version (or Deploy > New deployment > Web app,
+ *    Execute as: Me, Who has access: Anyone).
+ * 4. Open the Web app URL in a browser. It returns JSON showing the exact
+ *    spreadsheet name and URL being written to.
  * ---------------------------------------------------------------
  */
 
@@ -34,6 +32,7 @@ function doPost(e) {
       sheet.setColumnWidth(1, 160);
     }
 
+    var ss = sheet.getParent();
     sheet.appendRow([
       data.submittedAt ? new Date(data.submittedAt) : new Date(),
       data.name || '',
@@ -44,28 +43,48 @@ function doPost(e) {
       data.page || ''
     ]);
 
-    return jsonOut({ status: 'ok' });
+    return jsonOut({ status: 'ok', sheet: ss.getName(), url: ss.getUrl() });
   } catch (err) {
     return jsonOut({ status: 'error', error: String(err) });
   }
 }
 
 function doGet() {
-  return jsonOut({ status: 'ok', service: 'Portfolio contact form endpoint' });
+  var info = { status: 'ok', service: 'Portfolio contact form endpoint' };
+  try {
+    var ss = getSpreadsheet_();
+    info.sheet = ss.getName();
+    info.url = ss.getUrl();
+    info.tab = SHEET_NAME;
+  } catch (e) {
+    info.error = String(e);
+  }
+  return jsonOut(info);
+}
+
+function getSpreadsheet_() {
+  // 1. The sheet this script is bound to (Extensions > Apps Script from a Sheet).
+  var active = null;
+  try { active = SpreadsheetApp.getActiveSpreadsheet(); } catch (e) {}
+  if (active) {
+    return active;
+  }
+
+  // 2. A spreadsheet created by an earlier version of this script.
+  var props = PropertiesService.getScriptProperties();
+  var sheetId = props.getProperty('SHEET_ID');
+  if (sheetId) {
+    return SpreadsheetApp.openById(sheetId);
+  }
+
+  // 3. Create one as a last resort.
+  var created = SpreadsheetApp.create('Portfolio Contact Responses');
+  props.setProperty('SHEET_ID', created.getId());
+  return created;
 }
 
 function getSheet_() {
-  var props = PropertiesService.getScriptProperties();
-  var sheetId = props.getProperty('SHEET_ID');
-  var ss = sheetId
-    ? SpreadsheetApp.openById(sheetId)
-    : SpreadsheetApp.create('Portfolio Contact Responses');
-
-  if (!sheetId) {
-    props.setProperty('SHEET_ID', ss.getId());
-    Logger.log('Created sheet: ' + ss.getUrl());
-  }
-
+  var ss = getSpreadsheet_();
   return ss.getSheetByName(SHEET_NAME) || ss.insertSheet(SHEET_NAME);
 }
 
